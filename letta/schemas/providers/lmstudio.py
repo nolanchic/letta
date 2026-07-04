@@ -24,6 +24,15 @@ class LMStudioOpenAIProvider(OpenAIProvider):
         # For LMStudio, we want to hit 'GET /api/v0/models' instead of 'GET /v1/models'
         return f"{self.base_url.strip('/v1')}/api/v0"
 
+    @property
+    def inference_endpoint_url(self) -> str:
+        # The OpenAI-compatible inference/embedding base URL (e.g. http://localhost:1234/v1).
+        # `model_endpoint_url` intentionally points at LMStudio's model-list endpoint (/api/v0),
+        # but generated LLMConfig/EmbeddingConfig must use the OpenAI-compatible inference
+        # endpoint (/v1) — see https://github.com/letta-ai/letta/issues/3383
+        base = self.base_url.rstrip("/")
+        return base if base.endswith("/v1") else f"{base}/v1"
+
     async def list_llm_models_async(self) -> list[LLMConfig]:
         from letta.llm_api.openai import openai_get_model_list_async
 
@@ -58,7 +67,7 @@ class LMStudioOpenAIProvider(OpenAIProvider):
                 LLMConfig(
                     model=model_name,
                     model_endpoint_type="openai",
-                    model_endpoint=self.model_endpoint_url,
+                    model_endpoint=self.inference_endpoint_url,
                     context_window=context_window_size,
                     handle=self.get_handle(model_name),
                     max_tokens=self.get_default_max_output_tokens(model_name),
@@ -98,7 +107,7 @@ class LMStudioOpenAIProvider(OpenAIProvider):
                 EmbeddingConfig(
                     embedding_model=model_name,
                     embedding_endpoint_type="openai",
-                    embedding_endpoint=self.model_endpoint_url,
+                    embedding_endpoint=self.inference_endpoint_url,
                     embedding_dim=768,  # Default embedding dimension, not context window
                     embedding_chunk_size=DEFAULT_EMBEDDING_CHUNK_SIZE,  # NOTE: max is 2048
                     handle=self.get_handle(model_name),
