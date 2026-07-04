@@ -2368,3 +2368,27 @@ async def test_list_tools_with_corrupted_tool(server: SyncServer, default_user, 
 
     # Verify the corrupted tool's name is not in the results
     assert not any(t.name == "corrupted_tool" for t in tools)
+
+
+@pytest.mark.asyncio
+async def test_update_tool_preserves_parallel_execution_when_field_omitted(server: SyncServer, print_tool, default_user):
+    """Regression test for #3302: a PATCH that only touches description must leave enable_parallel_execution untouched.
+
+    Pure-schema coverage of the same contract lives in tests/test_tool_update_schema.py.
+    """
+    # Flip the tool to parallel execution enabled.
+    await server.tool_manager.update_tool_by_id_async(
+        tool_id=print_tool.id,
+        tool_update=ToolUpdate(enable_parallel_execution=True),
+        actor=default_user,
+    )
+    tool = await server.tool_manager.get_tool_by_id_async(tool_id=print_tool.id, actor=default_user)
+    assert tool.enable_parallel_execution is True
+
+    # Now PATCH an unrelated field; the parallel-execution flag must survive.
+    updated = await server.tool_manager.update_tool_by_id_async(
+        tool_id=print_tool.id,
+        tool_update=ToolUpdate(description="only the description changed"),
+        actor=default_user,
+    )
+    assert updated.enable_parallel_execution is True
