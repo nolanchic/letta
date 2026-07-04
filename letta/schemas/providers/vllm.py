@@ -29,7 +29,11 @@ class VLLMProvider(Provider):
         from letta.llm_api.openai import openai_get_model_list_async
 
         base_url = self.base_url.rstrip("/") + "/v1" if not self.base_url.endswith("/v1") else self.base_url
-        response = await openai_get_model_list_async(base_url, api_key=self.api_key)
+        # Decrypt the API key before using (may be None for local instances). Provider
+        # credentials have migrated to the encrypted field, so `self.api_key` is None for
+        # providers that only have `api_key_enc` populated. Mirrors SGLangProvider.
+        api_key = await self.api_key_enc.get_plaintext_async() if self.api_key_enc else None
+        response = await openai_get_model_list_async(base_url, api_key=api_key)
         data = response.get("data", response)
 
         configs = []
@@ -43,7 +47,9 @@ class VLLMProvider(Provider):
                     model_endpoint_type="openai",  # TODO (cliandy): this was previous vllm for the completions provider, why?
                     model_endpoint=base_url,
                     model_wrapper=self.default_prompt_formatter,
-                    context_window=model["max_model_len"],
+                    # `max_model_len` is a vLLM extension; the OpenAI /v1/models spec only requires
+                    # id/object/created/owned_by, so fall back like SGLangProvider does.
+                    context_window=model.get("max_model_len", 32768),
                     handle=self.get_handle(model_name, base_name=self.handle_base) if self.handle_base else self.get_handle(model_name),
                     max_tokens=self.get_default_max_output_tokens(model_name),
                     provider_name=self.name,
