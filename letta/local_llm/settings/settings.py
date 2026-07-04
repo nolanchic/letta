@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 
@@ -15,12 +16,17 @@ def get_completions_settings(defaults="simple") -> dict:
     from letta.utils import printd
 
     # Load up some default base settings
+    # NOTE: return a deep copy so per-request mutations performed by callers
+    # (e.g. settings.update({"prompt": ..., "max_tokens": ...})) do not leak back
+    # into the module-level defaults and corrupt subsequent requests in the same
+    # process. det_miro_settings also shares `stopping_strings` with
+    # simple_settings["stop"] by reference, so a shallow copy is not enough.
     printd(f"Loading default settings from '{defaults}'")
     if defaults == "simple":
         # simple = basic stop strings
-        settings = simple_settings
+        settings = copy.deepcopy(simple_settings)
     elif defaults == "deterministic_mirostat":
-        settings = det_miro_settings
+        settings = copy.deepcopy(det_miro_settings)
     elif defaults is None:
         settings = dict()
     else:
